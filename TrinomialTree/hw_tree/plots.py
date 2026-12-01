@@ -27,7 +27,7 @@ def curves(zero_rates: pd.DataFrame, par_quotes: pd.Series) -> go.Figure:
     fig.update_yaxes(title_text="Zero rate, annual (%)", row=1, col=1)
     fig.update_yaxes(title_text=f"{first.split()[0]} - {second.split()[0]} (bp)", row=2, col=1)
     fig.update_xaxes(title_text="Maturity (years)", row=2, col=1)
-    fig.update_layout(legend=dict(orientation="h", y=1.02, x=0, yanchor="bottom"))
+    fig.update_layout(legend=dict(orientation="h", y=-0.16, x=0, yanchor="top"), margin_b=110)
     return fig
 
 
@@ -72,8 +72,11 @@ def rate_distribution(tree: HullWhiteTree) -> go.Figure:
     levels = (0.05, 0.25, 0.5, 0.75, 0.95)
     quantiles = np.empty((steps.size, len(levels)))
     for k, i in enumerate(steps):
-        cdf = np.cumsum(tree.arrow_debreu[i] / tree.arrow_debreu[i].sum())
-        quantiles[k] = 100 * tree.short_rates(i)[np.searchsorted(cdf, levels)]
+        # exact distribution on the nodes, interpolated between nodes to avoid a staircase
+        mass = tree.arrow_debreu[i] / tree.arrow_debreu[i].sum()
+        live = mass > 0
+        cdf = np.cumsum(mass[live]) - mass[live] / 2
+        quantiles[k] = 100 * np.interp(levels, cdf, tree.short_rates(i)[live])
     t = tree.times[steps]
     fig = make_subplots(rows=1, cols=2, column_widths=[0.64, 0.36], horizontal_spacing=0.1,
                         subplot_titles=("Short rate quantiles", "Nodes per time slice"))
@@ -99,7 +102,7 @@ def convergence(prices: pd.DataFrame, exact: pd.Series) -> go.Figure:
         fig.add_scatter(x=prices.index, y=prices[name], line_color=color, mode="lines+markers", name=name,
                         showlegend=False, row=1, col=k, hovertemplate="%{y:.5f}")
         fig.add_hline(y=exact[name], line=dict(color=MUTED, dash="dash", width=1.2), row=1, col=k)
-    fig.update_xaxes(type="log", title_text="Steps per year")
+    fig.update_xaxes(type="log", title_text="Steps per year (1/Δt)", tickvals=prices.index)
     fig.update_yaxes(title_text="Price (notional 100)", col=1)
     return fig
 
@@ -115,8 +118,8 @@ def error_and_cost(errors_bp: pd.DataFrame, build_ms: pd.Series) -> go.Figure:
     fig.add_scatter(x=build_ms.index, y=build_ms, line_color=BLUE, mode="lines+markers", showlegend=False, row=1, col=2)
     fig.add_scatter(x=n, y=build_ms.iloc[-1] * (n / n[-1]) ** 2, name="slope 2 (cost ∝ 1/dt²)",
                     line=dict(color=AXIS, dash="dash", width=1.2), row=1, col=2)
-    fig.update_xaxes(type="log", title_text="Steps per year")
-    fig.update_yaxes(type="log")
+    fig.update_xaxes(type="log", title_text="Steps per year (1/Δt)", tickvals=errors_bp.index)
+    fig.update_yaxes(type="log", tickvals=[0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500])
     fig.update_layout(legend=dict(orientation="h", y=-0.25))
     return fig
 
@@ -135,13 +138,15 @@ def objective_heatmap(rmse: pd.DataFrame, fits: dict[str, tuple[float, float]]) 
     return fig
 
 
-def residuals(res_bp: dict[str, pd.Series]) -> go.Figure:
-    fig = make_subplots(rows=1, cols=len(res_bp), subplot_titles=list(res_bp), horizontal_spacing=0.08)
-    for k, (color, (name, r)) in enumerate(zip(SERIES, res_bp.items()), start=1):
-        fig.add_bar(x=r.index, y=r.to_numpy(), marker_color=color, showlegend=False, row=1, col=k,
+def residuals(res_bp: pd.DataFrame) -> go.Figure:
+    """Calibration residuals per swaption (index), one bar per calibration (column), on a common scale."""
+    fig = go.Figure()
+    for color, name in zip(SERIES, res_bp.columns):
+        fig.add_bar(x=res_bp.index, y=res_bp[name], name=name, marker_color=color,
                     hovertemplate="%{x}: %{y:.2f} bp<extra></extra>")
-    fig.update_yaxes(title_text="Model - market normal vol (bp)", col=1)
-    fig.update_layout(bargap=0.3, hovermode="closest")
+    fig.add_hline(y=0, line=dict(color=AXIS, width=1))
+    fig.update_layout(barmode="group", bargap=0.3, bargroupgap=0.05, hovermode="closest",
+                      xaxis_title="Swaption (expiry x tenor)", yaxis_title="Model - market normal vol (bp)")
     return fig
 
 

@@ -36,7 +36,7 @@ pio.templates.default = "quant"
 def titled(fig: go.Figure, title: str, subtitle: str = "") -> go.Figure:
     """Headline states the finding, subtitle the scope."""
     text = f"{title}<br><span style='font-size:13px;color:{MUTED}'>{subtitle}</span>" if subtitle else title
-    return fig.update_layout(title_text=text)
+    return fig.update_layout(title_text=text, margin_t=110 if subtitle else 80)
 
 
 def save(fig: go.Figure, path: str | Path, width=1000, height=500) -> None:

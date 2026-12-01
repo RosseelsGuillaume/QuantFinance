@@ -52,7 +52,8 @@ which is why a smoothing fit is preferred on real data.
 
 On the five co-terminal swaptions, the calibration error has a long valley in (a, σ). The volatility level is
 well identified, but the mean reversion is not. Fitting the 100-swaption grid instead gives a = 3.2 % and
-σ = 0.85 %. That fit is better on average but misprices the Bermudan's own hedges by up to 5 bp of vol:
+σ = 0.85 %. That fit is a compromise over the whole surface, and it overprices all five of the Bermudan's hedges,
+by up to 5 bp of vol. The co-terminal fit stays within about 2 bp, with residuals of both signs (the noise):
 
 ![residuals](figures/residuals.png)
 
@@ -282,10 +283,52 @@ the put price or the exercise value for the holder).
   worth 1, set strikes `K_i = P(T, t_i)(x*)`, and the swaption becomes a portfolio of zero-coupon puts. The root
   is now bracketed adaptively (the old code used a fixed bracket).
 
+### Swaption pricing and normal vols
+
+**Conventions.** A swaption `T x n` (expiry x tenor) gives the right, at date `T`, to enter a swap of length `n`
+that starts at `T` and ends at `T + n`. A 2x1 can be exercised in 2 years into a 1-year swap, so the contract runs
+until year 3. A *payer* swaption enters the swap paying the fixed rate `K`. The swaps here pay the fixed leg
+annually, with payment dates `t_k = T + 1, ..., T + n`.
+
+**Annuity and forward swap rate.** On today's curve,
+
+$$A(0) = \sum_{k=1}^{n} \delta_k\, P(0, t_k), \qquad S(0) = \frac{P(0, T) - P(0, T+n)}{A(0)}$$
+
+where `A` (the PV01 of the fixed leg, δ_k = 1) is the value of receiving 1 a year on the payment dates, and `S` is the
+fixed rate that makes the forward swap worth zero. At expiry, the payer swap is worth `A(T)(S(T) − K)`, so the
+swaption pays `A(T)(S(T) − K)⁺`.
+
+**Bachelier (market) formula.** Under the *annuity measure* (numeraire A), `S` is a martingale. Bachelier assumes it
+is Gaussian with normal vol `σ_N`: `S(T) = S(0) + σ_N √T Z`. Then
+
+$$\text{Payer} = N\,A(0)\Big[(S(0) - K)\,\Phi(d) + \sigma_N\sqrt{T}\,\varphi(d)\Big], \qquad d = \frac{S(0) - K}{\sigma_N \sqrt{T}}$$
+
+(`Φ`, `φ`: standard normal cdf and density). For a receiver, swap `S(0) − K` for `K − S(0)`. This is
+`closed_form.bachelier_swaption`, used to turn the synthetic vols into prices.
+
+**Extracting the normal vol.** At the money (`K = S(0)`, so `d = 0` and `φ(0) = 1/√(2π)`) the formula is linear in
+the vol:
+
+$$\text{Payer}_{ATM} = N\,A(0)\,\sigma_N\sqrt{T/2\pi} \quad\Longrightarrow\quad \sigma_N = \frac{\text{Payer}_{ATM}}{N\,A(0)\sqrt{T/2\pi}}$$
+
+No root search is needed (`closed_form.atm_normal_vol`). The Hull-White price of each swaption (Jamshidian) is
+turned into a model normal vol this way, then compared with the quoted vol. Away from the money a one-dimensional
+root search on `σ_N` would be needed. All the quotes in this study are at the money.
+
+**Why normal vols rather than Black vols.**
+* *Black* assumes a lognormal swap rate, `dS = σ_B S dW`. `S` then stays positive, and the formula takes `ln(S/K)`,
+  which is undefined for a negative forward or strike. EUR rates were negative from 2015 to 2022, and since then
+  the market has quoted EUR swaptions in normal vol (bp per year). A shifted Black (lognormal on `S + shift`) is the
+  other common workaround.
+* *Consistency with the model.* Hull-White rates are Gaussian, so swap rates are close to Gaussian too. The implied
+  normal vols of Hull-White are therefore almost flat across strikes, while its implied Black vols would show a
+  strong skew created by the change of unit. Calibrating in normal vol compares like with like.
+* *Units.* A normal vol is in bp of rate per √year. 80 bp means a 1-standard-deviation move of the swap rate of
+  about 80 bp over one year, which is directly readable against the 3-3.5 % level of EUR rates.
+
 ### Calibration
 
-EUR swaptions are quoted in **normal (Bachelier) volatility**. ATM, the Bachelier price is linear in the vol,
-`N · A · σ_N √(T/2π)` with A the annuity, so model prices are turned into model vols exactly. The fit minimises
+The fit minimises the squared differences between model and quoted normal vols:
 
 $$\sum_k \big(\sigma_N^{HW}(a, \sigma)_k - \sigma_N^{mkt}{}_k\big)^2$$
 
