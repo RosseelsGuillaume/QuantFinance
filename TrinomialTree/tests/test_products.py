@@ -18,6 +18,16 @@ def test_straight_bond_is_discounted_cash_flows_whatever_the_vol(eiopa, tree):
     assert p.fixed_rate_bond(low_vol, 0.03, 10) == pytest.approx(expected, rel=1e-12)
 
 
+def test_broken_period_bond_uses_the_same_schedule_as_the_curve_pricer(eiopa, tree):
+    # 2.5y annual bond: short first coupon, used to raise a KeyError
+    assert p.fixed_rate_bond(tree, 0.03, 2.5) == pytest.approx(Bond(2.5, 0.03).price(eiopa), rel=1e-12)
+
+
+def test_cached_zero_coupons_cannot_be_modified(tree):
+    with pytest.raises(ValueError):
+        tree.zero_coupon(0, 12)[0] = 1.0
+
+
 def test_embedded_options_order_the_prices(tree):
     straight = p.fixed_rate_bond(tree, 0.03, 10)
     assert p.fixed_rate_bond(tree, 0.03, 10, call_schedule=SCHEDULE) < straight

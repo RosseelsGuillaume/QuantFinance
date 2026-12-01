@@ -30,6 +30,9 @@ GRID_TOL = 1e-9
 
 
 class HullWhiteTree:
+    """Tree fitted to `curve`, with mean reversion `a`, normal vol `sigma` (0.01 = 100 bp),
+    built up to `horizon` years in steps of `dt` years."""
+
     def __init__(self, curve: ZeroCurve, a: float, sigma: float, horizon: float, dt: float):
         if min(a, sigma, horizon, dt) <= 0.0:
             raise ValueError("a, sigma, horizon and dt must be positive")
@@ -112,14 +115,20 @@ class HullWhiteTree:
         return discount * expectation
 
     def zero_coupon(self, step: int, maturity_step: int, spread: float = 0.0) -> np.ndarray:
-        """P(t_step, t_maturity) at every node of `step`, cached."""
+        """P(t_step, t_maturity) at every node of `step`.
+
+        Cached (read-only) without spread only: an OAS search tries many spreads.
+        """
         if not 0 <= step <= maturity_step <= self.n_steps:
             raise ValueError("need 0 <= step <= maturity_step <= n_steps")
-        key = (step, maturity_step, spread)
-        if key not in self._zc_cache:
+        key = (step, maturity_step)
+        if spread or key not in self._zc_cache:
             values = np.ones(self.width)
             for s in range(maturity_step - 1, step - 1, -1):
                 values = self.rollback(values, s, spread)
+            if spread:
+                return values
+            values.setflags(write=False)
             self._zc_cache[key] = values
         return self._zc_cache[key]
 

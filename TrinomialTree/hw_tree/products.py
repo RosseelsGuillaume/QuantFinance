@@ -11,6 +11,7 @@ from typing import Callable, Mapping
 
 import numpy as np
 
+from .bootstrap import Bond
 from .tree import HullWhiteTree
 
 
@@ -64,10 +65,9 @@ def fixed_rate_bond(
     exercise decision is taken on spread-adjusted values, the usual OAS
     convention.
     """
-    cashflows = {tree.step_of(k / frequency): notional * coupon / frequency
-                 for k in range(1, int(round(maturity * frequency)) + 1)}
+    times, amounts = Bond(maturity, coupon, frequency, notional).cashflows()
+    cashflows = {tree.step_of(t): amount for t, amount in zip(times, amounts)}
     last = tree.step_of(maturity)
-    cashflows[last] += notional
 
     exercise = {tree.step_of(t): (lambda v, k=k: np.minimum(v, k)) for t, k in (call_schedule or {}).items()}
     for t, k in (put_schedule or {}).items():
