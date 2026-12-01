@@ -338,8 +338,39 @@ traded asset (long the zero-coupon bond maturing at `T`, short the one maturing 
 `E^{Q^A}[S(T)] = S(0)`: the forward swap rate is the expected swap rate at expiry under Q^A.
 
 **Bachelier (market) formula.** The market then assumes that `S` is Gaussian under Q^A
-with normal vol `σ_N`: `S(T) = S(0) + σ_N √T ε`, `ε ~ N(0, 1)`. Integrating the call payoff against the normal density
-gives `E^{Q^A}[(S(T) − K)⁺] = (S(0) − K)Φ(d) + σ_N√T φ(d)`. Then with normal vol `σ_N`: `S(T) = S(0) + σ_N √T Z`. Then
+with normal vol `σ_N`: `S(T) = S(0) + σ_N √T ε`, `ε ~ N(0, 1)`. Write `v = σ_N√T` and `f` for the density of `S(T)`,
+`N(S(0), v²)`:
+
+$$f(x) = \frac{1}{v}\,\varphi\!\left(\frac{x - S(0)}{v}\right), \qquad \varphi(u) = \frac{e^{-u^2/2}}{\sqrt{2\pi}}$$
+
+*1. Remove the positive part through the bounds.* The payoff is zero below `K`, so the indicator `1{x > K}` becomes
+the lower bound of the integral:
+
+$$\mathbb{E}^{Q^A}[(S(T) - K)^+] = \int_{-\infty}^{+\infty} (x - K)^+ f(x)\,dx = \int_K^{+\infty} (x - K)\, f(x)\,dx$$
+
+*2. Split into two integrals.* Write `x − K = (x − S(0)) + (S(0) − K)`:
+
+$$\int_K^{+\infty} (x - K)\, f(x)\,dx = \underbrace{\int_K^{+\infty} (x - S(0))\, f(x)\,dx}_{I_1}
+  + (S(0) - K) \underbrace{\int_K^{+\infty} f(x)\,dx}_{I_2}$$
+
+*3. The first integral has a primitive.* Since `f'(x) = −(x − S(0))/v² · f(x)`, a primitive of `(x − S(0)) f(x)` is
+`−v² f(x)`:
+
+$$I_1 = \Big[-v^2 f(x)\Big]_K^{+\infty} = v^2 f(K) = v\,\varphi\!\left(\frac{K - S(0)}{v}\right) = v\,\varphi(d)$$
+
+with `d = (S(0) − K)/v`, and `φ(−d) = φ(d)` by symmetry.
+
+*4. The second integral is a probability.* The constant `S(0) − K` is already outside, and what remains is the
+probability of exercise:
+
+$$I_2 = Q^A(S(T) > K) = Q^A\!\left(\varepsilon > \frac{K - S(0)}{v}\right) = 1 - \Phi(-d) = \Phi(d)$$
+
+Adding the two:
+
+$$\mathbb{E}^{Q^A}[(S(T) - K)^+] = (S(0) - K)\,\Phi(d) + \sigma_N\sqrt{T}\,\varphi(d)$$
+
+The first term is the intrinsic value weighted by the probability of exercise, and the second is the time value. At
+the money, only the second term is left. Multiplying by `N·A(0)` gives the price: with normal vol `σ_N`: `S(T) = S(0) + σ_N √T Z`. Then
 
 $$\text{Payer} = N\,A(0)\Big[(S(0) - K)\,\Phi(d) + \sigma_N\sqrt{T}\,\varphi(d)\Big], \qquad d = \frac{S(0) - K}{\sigma_N \sqrt{T}}$$
 
