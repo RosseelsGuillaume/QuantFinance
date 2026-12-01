@@ -69,7 +69,7 @@ def hw_normal_vol(curve, a, sigma, expiry, tenor) -> float:
     return cf.atm_normal_vol(curve, cf.swaption(curve, a, sigma, expiry, expiry + tenor, strike), expiry, expiry + tenor)
 
 
-def _vol_errors(curve, quotes, a, sigma):
+def vol_errors(curve, quotes, a, sigma):
     model = [hw_normal_vol(curve, a, sigma, t, n) for t, n in zip(quotes["expiry"], quotes["tenor"])]
     return np.asarray(model) - quotes["normal_vol"].to_numpy()
 
@@ -92,19 +92,19 @@ def calibrate(curve: ZeroCurve, quotes: pd.DataFrame, a: float | None = None, gu
     since a is poorly identified by a single strip of swaptions.
     """
     if a is None:
-        fit = least_squares(lambda x: _vol_errors(curve, quotes, *x) * 1e4, guess,
+        fit = least_squares(lambda x: vol_errors(curve, quotes, *x) * 1e4, guess,
                             bounds=([1e-3, 1e-4], [0.5, 0.05]), x_scale=[0.01, 0.001])
         a_hat, sigma_hat = fit.x
     else:
-        fit = least_squares(lambda x: _vol_errors(curve, quotes, a, x[0]) * 1e4, [guess[1]],
+        fit = least_squares(lambda x: vol_errors(curve, quotes, a, x[0]) * 1e4, [guess[1]],
                             bounds=([1e-4], [0.05]), x_scale=[0.001])
         a_hat, sigma_hat = a, fit.x[0]
     labels = [f"{t:g}x{n:g}" for t, n in zip(quotes["expiry"], quotes["tenor"])]
-    residuals = pd.Series(_vol_errors(curve, quotes, a_hat, sigma_hat) * 1e4, index=labels, name="residual_bp")
+    residuals = pd.Series(vol_errors(curve, quotes, a_hat, sigma_hat) * 1e4, index=labels, name="residual_bp")
     return Calibration(float(a_hat), float(sigma_hat), residuals)
 
 
 def objective_map(curve, quotes, a_values, sigma_values) -> pd.DataFrame:
     """RMSE (bp of normal vol) on an (a, sigma) grid, to see how well each parameter is identified."""
-    rmse = [[np.sqrt(np.mean(_vol_errors(curve, quotes, a, s) ** 2)) * 1e4 for a in a_values] for s in sigma_values]
+    rmse = [[np.sqrt(np.mean(vol_errors(curve, quotes, a, s) ** 2)) * 1e4 for a in a_values] for s in sigma_values]
     return pd.DataFrame(rmse, index=pd.Index(sigma_values, name="sigma"), columns=pd.Index(a_values, name="a"))
