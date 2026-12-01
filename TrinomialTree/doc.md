@@ -156,25 +156,110 @@ This gives closed forms for options on zero-coupon bonds and, through them, for 
 * mean `R* M` with `M = e^{−aΔt} − 1`,
 * variance `V = σ²(1 − e^{−2aΔt})/(2a)`.
 
-Nodes sit at `j ΔR` with `ΔR = √(3V)`. This spacing keeps the probabilities positive and gives the
-best convergence. From node j the process goes to `j+1, j, j−1` with probabilities chosen to match the mean and
-the variance:
+Nodes sit at `R* = j ΔR`, j an integer. From node j the process moves to three children `k+1, k, k−1`,
+with probabilities `p_u, p_m, p_d`. For an interior node `k = j`, so the moves are `+ΔR, 0, −ΔR`.
 
-$$p_u = \tfrac16 + \tfrac{(jM)^2 + jM}{2},\quad p_m = \tfrac23 - (jM)^2,\quad p_d = \tfrac16 + \tfrac{(jM)^2 - jM}{2}$$
+**Where the probabilities come from.** The three probabilities are the unknowns of three conditions. The
+discrete step must have the same first two moments as the exact Ornstein-Uhlenbeck step:
 
-For large |j|, `p_m` turns negative. Beyond `j_max = ⌊0.184/(aΔt)⌋ + 1` the branching bends inwards, to
-`(j, j−1, j−2)` at the top and `(j+2, j+1, j)` at the bottom, with its own probabilities. The tree therefore stops
-widening: the number of nodes grows linearly with the number of steps, not quadratically. The test
-`test_branching_matches_the_ou_moments` checks the moments on every node, edges included.
+| Condition | Equation (interior node, moves +1, 0, −1 in units of ΔR) |
+|---|---|
+| probabilities sum to one | `p_u + p_m + p_d = 1` |
+| mean of the move = `E[ΔR*] = jΔR·M` | `ΔR (p_u − p_d) = jΔR·M` |
+| second moment = `Var + mean² = V + (jΔR·M)²` | `ΔR² (p_u + p_d) = V + (jΔR·M)²` |
 
-**Step 2: fitting the curve.** Each slice is shifted by `α_i`. Let `Q_{i,j}` be the Arrow-Debreu price of node (i, j),
-the value today of 1 paid if and only if the process is at that node. Then `P(0, t_{i+1}) = Σ_j Q_{i,j} e^{−(α_i + jΔR)Δt}`,
-which can be solved explicitly:
+Dividing the last two by ΔR and ΔR², with the choice `ΔR² = 3V`:
+
+    p_u − p_d = jM
+    p_u + p_d = 1/3 + j²M²
+
+Adding and subtracting gives the probabilities, and the first condition gives `p_m`:
+
+$$p_u = \tfrac16 + \tfrac{j^2M^2 + jM}{2},\quad p_m = \tfrac23 - j^2M^2,\quad p_d = \tfrac16 + \tfrac{j^2M^2 - jM}{2}$$
+
+Hull and White recommend `ΔR = √(3V)` because it minimises the discretisation error. It also makes
+`V/ΔR² = 1/3`, which gives the round constants 1/6 and 2/3. At j = 0 the probabilities are 1/6, 2/3, 1/6: the
+moves are centred, and their variance `ΔR²/3 = V` is exact.
+
+**Edge nodes.** Mean reversion makes `jM` grow with |j|. For `|jM| > √(2/3) ≈ 0.816`, `p_m` turns negative:
+the drift back to the centre is too strong to be reached with symmetric moves. The fix is to bend the branching
+inwards. At the top node the children are `j, j−1, j−2` (moves 0, −1, −2). The same three conditions, with
+these moves, become
+
+    p_u + p_m + p_d = 1
+    −p_m − 2 p_d = jM
+    p_m + 4 p_d = 1/3 + j²M²
+
+which solve to
+
+$$p_u = \tfrac76 + \tfrac{j^2M^2 + 3jM}{2},\quad p_m = -\tfrac13 - j^2M^2 - 2jM,\quad p_d = \tfrac16 + \tfrac{j^2M^2 + jM}{2}$$
+
+The bottom node is symmetric: children `j+2, j+1, j`, with `jM → −jM`. Only `p_m` can turn negative, here and at
+interior nodes. At an edge node it is positive for `0.184 < |jM| < 1.816`, where 0.184 = 1 − √(2/3). At an interior
+node it is positive for `|jM| < 0.816`. Any `j_max` with `0.184 < j_max|M| < 0.816` therefore works. Hull and White
+take the smallest one, `j_max = ⌊0.184/|M|⌋ + 1`, where `|M| = 1 − e^{−aΔt} ≈ aΔt`.
+
+The tree therefore stops widening at `2 j_max + 1` nodes: for a given step, the number of nodes grows linearly
+with the number of steps, not quadratically. The test `test_branching_matches_the_ou_moments` checks the three
+conditions on every node, edges included.
+
+**Step 2: fitting the curve.** The tree of step 1 has a zero mean. It does not know today's curve. Each time slice
+i is therefore shifted by a constant `α_i`, so that the node rate becomes
+
+$$R_{i,j} = \alpha_i + j\,\Delta R$$
+
+This is the continuously compounded rate applied over `[t_i, t_{i+1}]` at node (i, j). The shifts are chosen
+one date at a time, so that the tree reprices `P(0, t_{i+1})` for every i.
+
+*Arrow-Debreu prices.* `Q_{i,j}` is the value today of a security that pays 1 at date `t_i` if the tree is at node
+(i, j), and 0 otherwise. Two properties make it useful:
+* `Σ_j Q_{i,j} = P(0, t_i)`. Holding every Arrow-Debreu security of date i pays 1 at `t_i` for sure: that is a
+  zero-coupon bond.
+* Any payoff `X_j` at date i is worth `Σ_j Q_{i,j} X_j` today. `Q` is the pricing kernel of the tree, combining the
+  probabilities and the discounting.
+
+*Repricing `P(0, t_{i+1})`.* That is your reading: **the zero-coupon of maturity `t_{i+1}` is the sum over j of `Q_{i,j}`
+times the one-period discount factor at node (i, j).** Seen from node (i, j), the bond pays 1 one step later. The rate over
+that step is known at the node (`R_{i,j}`), so the bond is worth `e^{−R_{i,j}Δt}` there, whatever happens after.
+Paying `e^{−R_{i,j}Δt}` at date i in state j is worth `Q_{i,j} e^{−R_{i,j}Δt}` today, so
+
+$$P(0, t_{i+1}) = \sum_j Q_{i,j}\, e^{-(\alpha_i + j\Delta R)\Delta t} = e^{-\alpha_i \Delta t}\sum_j Q_{i,j}\, e^{-j\Delta R\,\Delta t}$$
+
+At date i, every `Q_{i,j}` is already known (see below), and `α_i` is the only unknown. It factors out of the sum, so
+the equation solves in closed form, with no root search:
 
 $$\alpha_i = \frac{\ln \sum_j Q_{i,j}\, e^{-j\Delta R\,\Delta t} - \ln P(0, t_{i+1})}{\Delta t}$$
 
-`Q` is then pushed forward one step, giving the next slice. No root search is needed, and the curve is matched to
-machine precision whatever the step. The only remaining error is the discretisation of the dynamics.
+*Pushing Q forward.* Once `α_i` is known, the Arrow-Debreu prices of the next date follow. To be at node (i+1, k)
+the tree must come from a parent j that branches to k. That path is worth `Q_{i,j}`, discounted over one step, times
+the branching probability:
+
+$$Q_{i+1,k} = \sum_{j \to k} Q_{i,j}\; p_{j \to k}\; e^{-(\alpha_i + j\Delta R)\Delta t}$$
+
+This gives `α_{i+1}`, and so on. The procedure is a **forward induction**, the mirror image of the backward induction
+used for pricing.
+
+*The first two steps.*
+* i = 0: `Q_{0,0} = 1` (today, single node). The formula gives `α_0 = −ln P(0, Δt)/Δt`. The first node rate is the
+  continuously compounded rate of the first period.
+* i = 1: `Q_{1,1} = p_u e^{−α_0Δt}`, `Q_{1,0} = p_m e^{−α_0Δt}`, `Q_{1,−1} = p_d e^{−α_0Δt}`. Their sum is
+  `P(0, Δt)`, as expected. `α_1` then makes `Σ_j Q_{1,j} e^{−(α_1 + jΔR)Δt}` equal to `P(0, 2Δt)`.
+
+In the code this is `HullWhiteTree._fit_to_curve`: one `α_i` per step, and the forward push done with three
+`np.bincount` calls (one per branch), which add up the contributions of parents arriving on the same child.
+
+**Why it is exact, and what `α_i` means.** The curve is matched by construction at every `t_i`, so the fit error is
+machine precision (2e-16 in the notebook) whatever the step. The only remaining error is the discretisation of the
+dynamics, i.e. the option prices.
+
+`R*` has zero mean under the tree's (risk-neutral) probabilities, so `α_i` is the risk-neutral expected short rate
+at `t_i`. In the continuous model this expectation is `f(0, t) + σ²/(2a²)(1 − e^{−at})²`: the forward rate plus a
+convexity term. This is the tree counterpart of the `θ(t)` that makes the continuous model fit the curve. As a check,
+with daily steps on the EIOPA curve (a = 3 %, σ = 1 %, 20 years), the fitted `α_i` match this formula to within
+1e-7 bp, against up to 113 bp for the forward rate alone.
+
+`Q_{i,j}/P(0, t_i)` is also a probability distribution: the distribution of the short rate at `t_i` under the
+`t_i`-forward measure. The notebook's quantile fan chart is built from it.
 
 **Pricing** is backward induction: start from the payoff at the last date, take the discounted expectation over
 the three children at each step, and apply the exercise rule (`min` with the call price for the issuer, `max` with
