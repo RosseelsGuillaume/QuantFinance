@@ -17,7 +17,8 @@ Contents: [A. Results](#a-results) · [B. Technical background](#b-technical-bac
 
 Market data: EIOPA RFR EUR, no VA, 31/10/2026 (pricing curve), and ECB AAA par yields, 30/10/2026.
 Model: Hull-White calibrated to the co-terminal swaptions of the Bermudan, **a = 1.13 %, σ = 0.74 %**.
-Every figure is reproduced by `notebook.ipynb`.
+Every figure is reproduced by `notebook.ipynb`. The interactive charts live in the notebook; the PNGs below
+(`figures/<name>.png`, one per key of the notebook's `figs` dict) are exported separately.
 
 ### Key numbers
 
