@@ -301,13 +301,53 @@ give back 1 at `T + n`). For a swap that starts today (`T = 0`, `P(0, 0) = 1`), 
 `S = (1 − P(0, t_n)) / Σ δ_k P(0, t_k)`. At expiry, the payer swap is worth `A(T)(S(T) − K)`, so the
 swaption pays `A(T)(S(T) − K)⁺`.
 
-**Bachelier (market) formula.** Under the *annuity measure* (numeraire A), `S` is a martingale. Bachelier assumes it
-is Gaussian with normal vol `σ_N`: `S(T) = S(0) + σ_N √T Z`. Then
+**Change of numeraire: from Q to the annuity measure Q^A.** Under the risk-neutral measure Q, with the bank account
+`B(t) = exp(∫₀ᵗ r(s) ds)` as numeraire (`B(0) = 1`), the price of the payer swaption (notional 1) is
+
+$$V(0) = B(0)\, \mathbb{E}^Q\!\left[\frac{A(T)\,(S(T) - K)^+}{B(T)}\right]$$
+
+The payoff mixes the annuity and the discount factor `1/B(T)`, both random, so it is awkward to compute directly. The
+annuity is a portfolio of zero-coupon bonds, so it is a traded asset with a positive price, and `A(t)/B(t)` is a
+Q-martingale. Its normalised value
+
+$$Z(T) = \frac{dQ^A}{dQ} = \frac{A(T)}{A(0)}\,\frac{B(0)}{B(T)}$$
+
+is positive with `E^Q[Z(T)] = A(0)/A(0) = 1`, so it is a valid Radon-Nikodym density. It defines the *annuity measure*
+`Q^A`, under which, for any payoff X known at T,
+
+$$\mathbb{E}^Q[X\, Z(T)] = \mathbb{E}^{Q^A}[X]$$
+
+Take `X = (S(T) − K)⁺`, and divide and multiply by `A(0)` in the Q price:
+
+$$V(0) = A(0)\, \mathbb{E}^Q\!\left[\frac{A(T)}{A(0)}\frac{B(0)}{B(T)}\,(S(T) - K)^+\right]
+       = A(0)\, \mathbb{E}^Q\!\left[Z(T)\,(S(T) - K)^+\right]
+       = A(0)\, \mathbb{E}^{Q^A}\!\left[(S(T) - K)^+\right]$$
+
+The random discounting has disappeared into the measure. What is left is the expectation of a call payoff on `S(T)`.
+
+**Why S is a martingale under Q^A.** For any traded asset V, Bayes' rule for a change of measure gives
+
+$$\mathbb{E}^{Q^A}\!\left[\frac{V(T)}{A(T)} \,\middle|\, \mathcal{F}_t\right]
+  = \frac{\mathbb{E}^Q\!\left[Z(T)\, V(T)/A(T) \mid \mathcal{F}_t\right]}{Z(t)}
+  = \frac{B(t)}{A(t)}\,\mathbb{E}^Q\!\left[\frac{V(T)}{B(T)} \,\middle|\, \mathcal{F}_t\right]
+  = \frac{V(t)}{A(t)}$$
+
+where `Z(t) = A(t)B(0)/(A(0)B(t))`, and the last step holds because `V/B` is a Q-martingale. So any traded price
+divided by the annuity is a Q^A-martingale. The swap rate `S(t) = (P(t, T) − P(t, T + n))/A(t)` is exactly that: a
+traded asset (long the zero-coupon bond maturing at `T`, short the one maturing at `T + n`) divided by `A`. Hence
+`E^{Q^A}[S(T)] = S(0)`: the forward swap rate is the expected swap rate at expiry under Q^A.
+
+**Bachelier (market) formula.** The market then assumes that `S` is Gaussian under Q^A
+with normal vol `σ_N`: `S(T) = S(0) + σ_N √T ε`, `ε ~ N(0, 1)`. Integrating the call payoff against the normal density
+gives `E^{Q^A}[(S(T) − K)⁺] = (S(0) − K)Φ(d) + σ_N√T φ(d)`. Then with normal vol `σ_N`: `S(T) = S(0) + σ_N √T Z`. Then
 
 $$\text{Payer} = N\,A(0)\Big[(S(0) - K)\,\Phi(d) + \sigma_N\sqrt{T}\,\varphi(d)\Big], \qquad d = \frac{S(0) - K}{\sigma_N \sqrt{T}}$$
 
 (`Φ`, `φ`: standard normal cdf and density). For a receiver, swap `S(0) − K` for `K − S(0)`. This is
-`closed_form.bachelier_swaption`, used to turn the synthetic vols into prices.
+`closed_form.bachelier_swaption`, used to turn the synthetic vols into prices. The Gaussian assumption on `S` is the market's quoting
+convention, not a consequence of Hull-White: in Hull-White the short rate is Gaussian, but `S(T)` is a ratio of
+exponentials of `r(T)`, so it is only close to Gaussian under Q^A. The model prices its swaptions exactly with
+Jamshidian (`closed_form.swaption`), and the Bachelier formula is only used to convert prices into vols and back.
 
 **Extracting the normal vol.** At the money (`K = S(0)`, so `d = 0` and `φ(0) = 1/√(2π)`) the formula is linear in
 the vol:
