@@ -278,10 +278,59 @@ the put price or the exercise value for the holder).
 * **Option on a zero-coupon bond**: Black-like formula with
   `σ_P = σ/a (1 − e^{−a(S−T)}) √((1 − e^{−2aT})/(2a))`.
 * **Cap / floor**: a sum of zero-coupon puts (caplets) or calls (floorlets).
-* **European swaption (Jamshidian)**: a payer swaption is a put on a coupon bond. In a one-factor model every
-  `P(T, t_i)` is a decreasing function of the same state variable. Find the state `x*` where the coupon bond is
-  worth 1, set strikes `K_i = P(T, t_i)(x*)`, and the swaption becomes a portfolio of zero-coupon puts. The root
-  is now bracketed adaptively (the old code used a fixed bracket).
+* **European swaption (Jamshidian)**: derived below.
+
+**Zero-coupon bonds are explicit functions of the short rate.** Hull-White is affine: at date `T`, every
+zero-coupon bond maturing at `t` is
+
+$$P(T, t) = \hat A(T, t)\, e^{-B(T, t)\, r(T)}, \qquad B(T, t) = \frac{1 - e^{-a(t - T)}}{a} > 0$$
+
+$$\ln \hat A(T, t) = \ln\frac{P(0, t)}{P(0, T)} + B(T, t)\, f(0, T) - \frac{\sigma^2}{4a}\left(1 - e^{-2aT}\right) B(T, t)^2$$
+
+The `Â` term fits today's curve. What matters for the rest is that all the bonds depend on **one** random variable,
+`r(T)`, and are all strictly decreasing in it.
+
+**Option on a zero-coupon bond.** Take the `T`-forward measure (numeraire `P(t, T)`). Under it, `P(T, t)` has
+expectation equal to the forward price `P(0, t)/P(0, T)`. Since `ln P(T, t)` is affine in the Gaussian `r(T)`,
+`P(T, t)` is lognormal, with log-variance `σ_P² = B(T, t)² · Var(r(T))`:
+
+$$\sigma_P = \frac{\sigma}{a}\left(1 - e^{-a(t - T)}\right)\sqrt{\frac{1 - e^{-2aT}}{2a}}$$
+
+The price is then the Black formula on the forward bond price. For a put with strike `K` expiring at `T`:
+
+$$\text{ZBP}(T, t, K) = K\, P(0, T)\, \Phi(\sigma_P - h) - P(0, t)\, \Phi(-h), \qquad h = \frac{1}{\sigma_P}\ln\frac{P(0, t)}{K\, P(0, T)} + \frac{\sigma_P}{2}$$
+
+(`closed_form.zero_coupon_option`; the call follows by put-call parity).
+
+**The payer swaption is a put on a coupon bond.** The swap pays the fixed rate `K` at `t_1, ..., t_n` with year
+fractions `δ_i`. At expiry, the floating leg is worth `1 − P(T, t_n)`, so the payoff is
+
+$$A(T)\,(S(T) - K)^+ = \Big(1 - P(T, t_n) - K\sum_i \delta_i P(T, t_i)\Big)^+ = \Big(1 - \sum_i c_i\, P(T, t_i)\Big)^+$$
+
+with `c_i = K δ_i` for `i < n` and `c_n = 1 + K δ_n`. `Σ c_i P(T, t_i)` is the price at `T` of a bond paying coupon `K`,
+so the payer swaption is a put with strike 1 on that bond. A put on a *sum* of bonds has no closed form in general.
+
+**Jamshidian's trick: split the put into a sum of puts.** Write `P_i(r) = Â(T, t_i) e^{−B(T, t_i) r}`.
+1. The coupon bond `Σ c_i P_i(r)` is strictly decreasing in `r` (all `c_i > 0`, all `B_i > 0`). It goes from `+∞`
+   to 0, so there is a unique `r*` with `Σ c_i P_i(r*) = 1`. It is found numerically (Brent).
+2. Set the strikes `K_i = P_i(r*)`. By construction, `Σ c_i K_i = 1`.
+3. Then, for every value of `r(T)`:
+
+$$\Big(1 - \sum_i c_i P_i(r)\Big)^+ = \Big(\sum_i c_i\,(K_i - P_i(r))\Big)^+ = \sum_i c_i\,\big(K_i - P_i(r)\big)^+$$
+
+The last equality is the key step. Since every `P_i` is decreasing in the *same* `r`, all the terms `K_i − P_i(r)`
+have the sign of `r − r*`. If `r > r*`, they are all positive, and the positive part of their sum is their sum. If
+`r ≤ r*`, they are all negative or zero, and both sides are 0. The positive part can therefore enter the sum. With two
+factors, the bonds would not move together and this would fail.
+
+**Price.** Taking expectations, the swaption is a portfolio of zero-coupon puts with the same expiry:
+
+$$\text{Payer}(0) = N \sum_{i=1}^{n} c_i\, \text{ZBP}(T, t_i, K_i)$$
+
+A receiver is the same sum of calls. In `closed_form.swaption`, the state is shifted by `f(0, T)`
+(`x = r(T) − f(0, T)`), which removes the `B f(0, T)` term from `Â` and changes neither the `K_i` nor the price. The
+bracket for the root is widened until the function changes sign (the old code used a fixed bracket, which could
+miss the root for extreme strikes).
 
 ### Swaption pricing and normal vols
 
