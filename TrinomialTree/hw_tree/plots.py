@@ -24,10 +24,14 @@ def curves(zero_rates: pd.DataFrame, par_quotes: pd.Series) -> go.Figure:
     first, second = zero_rates.columns[:2]
     fig.add_scatter(x=zero_rates.index, y=1e4 * (zero_rates[first] - zero_rates[second]), showlegend=False,
                     line_color=MUTED, row=2, col=1, hovertemplate="%{y:.1f} bp")
-    fig.update_yaxes(title_text="Zero rate, annual (%)", row=1, col=1)
-    fig.update_yaxes(title_text=f"{first.split()[0]} - {second.split()[0]} (bp)", row=2, col=1)
+    fig.update_yaxes(title_text="Zero rate (%)", row=1, col=1)
+    fig.update_yaxes(title_text="Spread (bp)", row=2, col=1)
     fig.update_xaxes(title_text="Maturity (years)", row=2, col=1)
-    fig.update_layout(legend=dict(orientation="h", y=-0.16, x=0, yanchor="top"), margin_b=110)
+    # legend above the plot area, right-aligned, so it clears both the x title and the stacked y titles
+    fig.update_layout(height=600, legend=dict(orientation="h", x=1, xanchor="right", y=1.02, yanchor="bottom"),
+                      annotations=[dict(text=f"{first.split()[0]} − {second.split()[0]}", x=0.01, y=0.30,
+                                        xref="paper", yref="paper", showarrow=False, xanchor="left",
+                                        font_color=MUTED)])
     return fig
 
 
