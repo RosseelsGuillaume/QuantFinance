@@ -295,7 +295,10 @@ annually, with payment dates `t_k = T + 1, ..., T + n`.
 $$A(0) = \sum_{k=1}^{n} \delta_k\, P(0, t_k), \qquad S(0) = \frac{P(0, T) - P(0, T+n)}{A(0)}$$
 
 where `A` (the PV01 of the fixed leg, δ_k = 1) is the value of receiving 1 a year on the payment dates, and `S` is the
-fixed rate that makes the forward swap worth zero. At expiry, the payer swap is worth `A(T)(S(T) − K)`, so the
+fixed rate that makes the forward swap worth zero. The numerator is the value of the floating leg: paying the
+floating rate from `T` to `T + n` is worth `P(0, T) − P(0, T + n)` (receive 1 at `T`, invest it at the floating rate,
+give back 1 at `T + n`). For a swap that starts today (`T = 0`, `P(0, 0) = 1`), this reduces to the familiar
+`S = (1 − P(0, t_n)) / Σ δ_k P(0, t_k)`. At expiry, the payer swap is worth `A(T)(S(T) − K)`, so the
 swaption pays `A(T)(S(T) − K)⁺`.
 
 **Bachelier (market) formula.** Under the *annuity measure* (numeraire A), `S` is a martingale. Bachelier assumes it
