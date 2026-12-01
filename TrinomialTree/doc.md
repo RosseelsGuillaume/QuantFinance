@@ -26,7 +26,7 @@ Every figure is reproduced by `notebook.ipynb`.
 | Tree fit to the curve (30y, monthly steps) | max \|P_tree(0,t) − P(0,t)\| = 2e-16 |
 | Bootstrap on ECB par quotes | 17 par bonds repriced at 100 within 1e-14 |
 | Bootstrap on simulated EIOPA prices: dense / sparse / 2 cents noise | max zero-rate gap 0.00 / 0.94 / 1.64 bp |
-| Tree vs closed form at 192 steps a year: ZC option / cap / swaption | 1.3 / 0.5 / 1.2 bp of price |
+| Tree vs closed form at 192 steps a year: ZC option / cap / swaption | 1.4 / 0.4 / 1.3 bp of price |
 | Calibration RMSE, co-terminal (5 swaptions) / grid (100) | 1.5 / 3.1 bp of normal vol |
 | Bermudan payer 5y into 5y ATM, co-terminal calibration | 2.80 per 100, of which 0.32 is the switch option over the best European |
 | Bermudan with the grid calibration instead | 2.95 (+5 %), with the same model and data |
@@ -62,13 +62,14 @@ well identified, but the mean reversion is not. Fitting the 100-swaption grid in
 
 The error falls like Δt on average. It is not monotone, because the strike position between the nodes changes
 with the step. The cost grows like 1/Δt², since the number of steps and the width both scale with 1/Δt.
-At 48 steps a year, the step used for pricing, the error is a few bp of price and the 10y tree builds in about 20 ms.
+At 48 steps a year, the step used for pricing, the error is a few bp of price and the 10y tree builds in under 20 ms
+(timings below are from the committed notebook run and depend on the machine).
 
 | Steps / year | ZC call 5y on 10y | Cap 10y 3 % | Payer 5y×5y | Bermudan 5y×5y | Nodes | Build (ms) |
 |---|---|---|---|---|---|---|
-| 12 | 2.2437 | 6.2690 | 2.4856 | 2.8012 | 14,641 | 1.6 |
-| 48 | 2.2402 | 6.2728 | 2.4818 | 2.7997 | 231,361 | 18 |
-| 192 | 2.2395 | 6.2711 | 2.4810 | 2.7996 | 3,690,241 | 223 |
+| 12 | 2.2437 | 6.2690 | 2.4856 | 2.8012 | 14,641 | 1.7 |
+| 48 | 2.2402 | 6.2728 | 2.4818 | 2.7997 | 231,361 | 17 |
+| 192 | 2.2395 | 6.2711 | 2.4810 | 2.7996 | 3,690,241 | 208 |
 | Closed form | 2.2392 | 6.2714 | 2.4807 | n/a | | |
 
 ### 4. The Bermudan is a correlation product
@@ -92,7 +93,7 @@ price (for the FRN, the uncapped FRN).
 | Putable 3 % 10y, at par years 3-9 | 100.50 | 101.76 | −38.8 | 23.8 | −62.5 |
 | FRN E3M + 50 bp, floor 2 %, cap 4.5 % | 100.75 | 102.40 | 40.6 | 19.3 | +21.4 |
 
-The straight bond acts as a control: OAS = Z-spread, and both match the curve Z-spread to 1e-10. The
+The straight bond acts as a control: OAS = Z-spread, and the tree OAS matches the curve Z-spread to 1e-11 bp. The
 callable investor is short an option, so part of the Z-spread is option premium and not credit or liquidity.
 The putable investor is long one. The FRN holder is long the floor and short the cap, which is worth more, so
 the collar costs the holder 21 bp.
@@ -113,7 +114,7 @@ position of an insurer facing lapses in a savings contract, which is also short 
 
 ![key rates](figures/krd.png)
 
-Key-rate durations add up to the effective duration. The call moves part of the risk from the 10y point to the
+Key-rate durations (at constant OAS) add up to the effective duration. The call moves part of the risk from the 10y point to the
 2y and 5y points. A plain FRN has almost no rate risk (duration 0.20). The cap alone takes it to 2.48 and the
 floor alone to 1.13: both options make the coupon behave partly like a fixed coupon, which creates the 10y exposure.
 

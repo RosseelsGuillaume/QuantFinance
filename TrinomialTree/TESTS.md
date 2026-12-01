@@ -1,7 +1,7 @@
 # Tests
 
 ```bash
-uv run pytest            # 51 tests, about 3 seconds
+uv run pytest            # 53 tests, about 3 seconds
 uv run pytest -v -k tree # a subset, verbose
 ```
 
@@ -80,6 +80,8 @@ same data path as the notebook.
 | Test | What and why | How |
 |---|---|---|
 | `straight_bond_is_discounted_cash_flows_whatever_the_vol` | A product without options must not depend on the model. | Tree price at σ = 1 % and 0.2 % vs plain discounting, `1e-12`. |
+| `broken_period_bond_uses_the_same_schedule_as_the_curve_pricer` | Regression test found in review: a 2.5y bond used to raise a KeyError in the tree, and the tree and curve pricers built their schedules separately. | Tree price of the 2.5y bond = curve price, `1e-12`. |
+| `cached_zero_coupons_cannot_be_modified` | Zero-coupon prices at nodes are cached and shared by every product. A caller editing one in place would corrupt all later prices. | Writing into a cached array raises. |
 | `embedded_options_order_the_prices` | Callable < straight < putable: the holder is short the call and long the put. | Three prices. |
 | `cap_minus_floor_is_a_payer_swap` | Parity on 40 caplets/floorlets, exact in the tree because fixings are on the grid. | Against the swap valued on the curve. |
 | `frn_without_margin_prices_at_par` | A floater paying the risk-free index is worth par: checks fixing, payment and discounting dates together. | 100 at `1e-10`. |
