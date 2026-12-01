@@ -363,7 +363,10 @@ with `d = (S(0) − K)/v`, and `φ(−d) = φ(d)` by symmetry.
 *4. The second integral is a probability.* The constant `S(0) − K` is already outside, and what remains is the
 probability of exercise:
 
-$$I_2 = Q^A(S(T) > K) = Q^A\!\left(\varepsilon > \frac{K - S(0)}{v}\right) = 1 - \Phi(-d) = \Phi(d)$$
+$$I_2 = Q^A(S(T) > K) = Q^A\!\left(\varepsilon > \frac{K - S(0)}{v}\right) = 1 - \Phi\!\left(\frac{K - S(0)}{v}\right) = \Phi\!\left(\frac{S(0) - K}{v}\right) = \Phi(d)$$
+
+The symmetry `1 − Φ(c) = Φ(−c)` holds for the *standard* normal `ε`, not for `S(T)` itself, which is centred on
+`S(0)`. So the event `S(T) > K` is first standardised, then the symmetry is applied to `c = (K − S(0))/v`.
 
 Adding the two:
 
