@@ -1,7 +1,7 @@
 # Tests
 
 ```bash
-uv run pytest CarrMadan/tests           # 42 tests, about 10 seconds
+uv run pytest CarrMadan/tests           # 43 tests, about 10 seconds
 uv run pytest CarrMadan/tests -k fft -v # a subset, verbose
 ```
 
@@ -100,6 +100,7 @@ as the real data. One test runs on the frozen SPX snapshot.
 | `bates_jumps_match_carr_madan` | same for the jumps and their compensator | same test on Bates |
 | `simulation_stays_finite_when_feller_fails` | the reason for the QE scheme: an Euler scheme would take √ of a negative variance | Feller ratio 0.3, all paths finite |
 | `antithetic_pairs_reduce_the_standard_error_of_the_atm_call` | antithetic variates must help where the payoff is closest to linear | same seed and paths count, smaller standard error for the ATM call |
+| `antithetic_draws_need_an_even_number_of_paths` | an odd count would silently drop a path or misalign arrays | 1,001 antithetic paths raise ValueError |
 | `antithetic_standard_error_is_computed_on_pairs` | the classic mistake is to treat the 2n antithetic draws as independent | perfectly anti-correlated pairs give a standard error of exactly 0 |
 
 ## `test_market_data.py`: the Yahoo loader
