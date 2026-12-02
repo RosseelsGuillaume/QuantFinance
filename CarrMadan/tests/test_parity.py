@@ -32,3 +32,10 @@ def test_main_root_keeps_the_class_with_most_quotes():
     quotes = pd.DataFrame({"expiry": pd.Timestamp("2027-01-15"), "root": ["SPX"] * 3 + ["SPXW"] * 2,
                            "mid": 1.0, "strike": range(5)})
     assert set(parity.main_root(quotes)["root"]) == {"SPX"}
+
+
+def test_spx_snapshot_gives_plausible_rates_and_dividends(spx):
+    _, _, table = spx
+    reliable = table[(table["status"] == "parity") & (table["T"] > 0.25)]
+    assert len(reliable) >= 10
+    assert reliable["r"].between(0.03, 0.07).all() and reliable["q"].between(0.0, 0.03).all()

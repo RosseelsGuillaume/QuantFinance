@@ -30,8 +30,8 @@ def test_bates_jumps_match_carr_madan(bates):
     assert (np.abs(est[:, 0] - fft.prices(bates, 1.0, 1.0, 1.0, K)) < 3 * est[:, 1]).all()
 
 
-def test_variance_never_goes_negative_when_feller_fails(heston):
-    # the QE scheme samples v exactly at 0 with positive probability instead of crossing it
+def test_simulation_stays_finite_when_feller_fails(heston):
+    # the QE scheme samples v exactly at 0 with positive probability instead of crossing it: no √(negative)
     assert heston.feller() < 1
     x = mc.heston_qe(**vars(heston), T=1.0, n_steps=50, n_paths=10_000, rng=np.random.default_rng(3))
     assert np.isfinite(x).all()
