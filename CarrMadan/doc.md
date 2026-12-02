@@ -25,13 +25,13 @@ exported separately.
 | Check | Result |
 |---|---|
 | Expiries whose DF comes from their own parity regression | 19 of 46 (all below two months are interpolated) |
-| Implied rate / dividend yield beyond two months | 4.8 %–5.2 % / about 1 % |
+| Implied rate / dividend yield beyond two months | mostly 4.8 %–5.2 % (4.7 %–5.5 %) / 0.5 %–1.4 %, about 1 % |
 | Calibration set | 5,779 OTM quotes on 42 expiries (of 21,158 listed); 70 bad quotes removed |
-| FFT accuracy, default grid (N = 4096, η = 0.25) | about 1e-8 of the forward, against direct quadrature |
+| FFT accuracy, default grid (N = 4096, η = 0.25) | 1.4e-8 (T = 0.05) and 1.4e-9 (T = 1) of the forward, against direct quadrature |
 | Cost: one FFT (4,096 strikes) vs adaptive quadrature | one FFT ≈ 1.5 to 2 strikes by quadrature (1.4–2 ms) |
 | IV RMSE: Black-Scholes per expiry / Heston / Bates | 2.9–5.6 / 0.41 / 0.34 vol points |
 | Heston parameters | κ = 3.33, θ = 0.0545, ξ = 1.15, ρ = −0.73, v₀ = 0.0279 (Feller ratio 0.27) |
-| Bates jumps | not identified: λ on its bound (5 a year), σ_J = 0.1 % |
+| Bates jumps | not identified: λ on its upper bound (5 a year), σ_J on its lower bound (0.1 %) |
 | Monte Carlo (QE, 200,000 paths) vs Carr-Madan | all OTM prices within 2.1 standard errors |
 | Variance reduction of antithetic variates on OTM options | 1.0 to 1.5 |
 
@@ -41,7 +41,7 @@ exported separately.
 
 Put-call parity, `C − P = DF·(F − K)`, is a straight line in the strike; its slope and intercept give the discount
 factor and the forward of each expiry without any rate curve or dividend forecast. Beyond two months the implied
-rate is 4.8 %–5.2 % and the dividend yield about 1 %. Below two months the rate is not identified (an error δ on the
+rate is mostly 4.8 %–5.2 % (extremes 4.7 % and 5.5 %) and the dividend yield 0.5 %–1.4 %, about 1 % up to two years. Below two months the rate is not identified (an error δ on the
 slope is δ/T on the rate) and the DF is interpolated, but the forward is still read from the expiry's own pairs.
 The table in the notebook records, for every expiry, the number of pairs, the R², the standard error of the rate
 and whether the DF was interpolated: 27 of 46 expiries (59 %) were, 23 short ones and 4 end-of-quarter expiries
@@ -68,7 +68,8 @@ points for a flat smile per expiry. The errors concentrate at the shortest expir
 are more curved than the model allows: one (κ, ξ) cannot give a steep, curved one-week smile and a flat two-year
 one. Four random starting points reach the same minimum.
 
-Bates improves the RMSE to 0.34, but its jumps are not identified: λ sits on its bound with tiny jumps, and it
+Bates improves the RMSE to 0.34, but its jumps are not identified: λ sits on its upper bound and σ_J on its lower
+one (tiny jumps), and λ
 stays there when the 2-day expiries and wings out to 3.5 standard deviations are added (σ_J rises to 2–3 %). The
 surface asks for frequent small jumps adding short-term kurtosis, not for rare crashes.
 
@@ -80,7 +81,9 @@ On the market mids, about 1,900 butterfly violations disappear within the bid-as
 arbitrages that survive the spread and are more than half a vol point out of line: they are data errors (a put
 quoted 648 between neighbours at 446) and are dropped before calibration. About 170 small "tradeable" violations
 remain, from non-synchronous Yahoo quotes; there is no calendar violation. On the model surfaces, violations can
-only be numerical: none with the default grid, dozens with a coarse Fourier step or a short Fourier range.
+only be numerical: on the 42 calibration expiries of both models, none with the default grid (tolerance 1e-8 of
+DF·F, the FFT accuracy), about 500 with a coarse Fourier step (η = 2) and over 3,000 strike and 1,400 calendar
+violations with a short Fourier range (N = 512, η = 0.05).
 
 ### 5. Monte Carlo check
 
@@ -177,7 +180,8 @@ integral plus aliased copies of the damped call at `k ± 2πn/η`, which are exp
 
 **Choice of grid.** `π/η` bounds the log-strike range (aliasing); `λ = 2π/(Nη)` is the strike step, which the
 cubic spline must bridge to reach quoted strikes; `Nη` is where the Fourier integral is truncated. Default:
-N = 4096, η = 0.25, α = 1.5.
+N = 4096, η = 0.25, α = 1.5, trapezoidal weights (the issue asked for Simpson's; they are kept as an option, and the
+notebook shows why they are not the default).
 
 **Prices at quoted strikes.** A cubic spline through the FFT grid on `|k| ≤ 2`; puts by parity,
 `P = C − DF(F − K)`. Strikes outside the window raise an error instead of being extrapolated.
@@ -201,6 +205,7 @@ differ by 0.01 vol point; the test suite checks that the gap is second order. Op
 
 | Filter | Why |
 |---|---|
+| expiry has a forward | parity needs call/put pairs near the money |
 | bid > 0 and ask > 0 | a mid needs two sides |
 | 7 days ≤ T ≤ 2 years | very short expiries carry intraday effects; long ones are thin |
 | OTM only (puts below F, calls above) | the liquid side; ITM quotes add nothing parity does not already give |
@@ -243,7 +248,10 @@ The log-price follows Andersen's central discretisation, which integrates `∫�
 
 $$X_{t+\Delta} = X_t + K_0 + K_1 v_t + K_2 v_{t+\Delta} + \sqrt{K_3(v_t + v_{t+\Delta})}\,Z$$
 
-with `K₀ = −ρκθΔ/ξ`, `K₁ = Δ(κρ/ξ − 1/2)/2 − ρ/ξ`, `K₂ = Δ(κρ/ξ − 1/2)/2 + ρ/ξ`, `K₃ = Δ(1 − ρ²)/2`. Bates' jumps
+with `K₀ = −ρκθΔ/ξ`, `K₁ = Δ(κρ/ξ − 1/2)/2 − ρ/ξ`, `K₂ = Δ(κρ/ξ − 1/2)/2 + ρ/ξ`, `K₃ = Δ(1 − ρ²)/2`.
+Andersen's optional martingale correction of `K₀` is not applied, so `E[S_T/F] = 1` holds only up to the
+discretisation error: the bias table of the notebook (9 index points at 2 steps, within one standard error from
+25 steps) measures it. Bates' jumps
 are added step by step as `N·μ_J + √N σ_J Z_J`, `N ~ Poisson(λΔ)`, with the drift `−λ(e^{μ_J + σ_J²/2} − 1)Δ`.
 
 **Antithetic variates.** Each draw is used twice, as Z and −Z (U and 1 − U for the uniforms). The estimator is the

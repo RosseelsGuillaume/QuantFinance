@@ -44,7 +44,7 @@ def calibrate(model_type, data: pd.DataFrame, x0, **grid) -> Fit:
     result = least_squares(lambda x: vol_errors(model_type(*x), data, **grid), x0, bounds=(lower, upper),
                            x_scale="jac", xtol=1e-10, ftol=1e-10)
     model = model_type(*map(float, result.x))
-    return Fit(model, float(np.sqrt(np.mean(result.fun**2))), *_iv_check(model, data, **grid), result.nfev)
+    return Fit(model, float(np.sqrt(np.mean(result.fun**2))), *iv_check(model, data, **grid), result.nfev)
 
 
 def calibrate_per_expiry(model_type, data: pd.DataFrame, x0, **grid) -> pd.DataFrame:
@@ -56,7 +56,8 @@ def calibrate_per_expiry(model_type, data: pd.DataFrame, x0, **grid) -> pd.DataF
     return pd.DataFrame(rows)
 
 
-def _iv_check(model, data, **grid):
+def iv_check(model, data, **grid):
+    """(true IV RMSE, data with the model price and implied vol of every quote)."""
     quotes = data.assign(model_price=model_prices(model, data, **grid))
     quotes["model_iv"] = np.nan
     for (T, kind), g in quotes.groupby(["T", "type"]):

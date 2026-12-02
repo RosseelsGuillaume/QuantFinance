@@ -15,31 +15,32 @@ def calibration_set(quotes: pd.DataFrame, forwards: pd.DataFrame, t_min=7 / 365,
     and too narrow at long ones. σ_ATM is the expiry's implied vol interpolated at k = 0.
     """
     funnel = {"listed": len(quotes)}
-    df = quotes.merge(forwards[["expiry", "F", "DF"]], on="expiry")
+    sel = quotes.merge(forwards[["expiry", "F", "DF"]], on="expiry")
+    funnel["expiry has a forward"] = len(sel)  # parity needs call/put pairs near the money
 
     def step(name, mask):
-        nonlocal df
-        df = df[mask].copy()
-        funnel[name] = len(df)
+        nonlocal sel
+        sel = sel[mask].copy()
+        funnel[name] = len(sel)
 
-    step("two-sided quote", (df["bid"] > 0) & (df["ask"] > 0))
-    step(f"{t_min * 365:.0f} days ≤ T ≤ {t_max:g}y", df["T"].between(t_min, t_max))
-    df["k"] = np.log(df["strike"] / df["F"])
-    step("out of the money", np.where(df["type"] == "put", df["k"] < 0, df["k"] >= 0))
-    step(f"spread ≤ {max_spread:.0%} of mid", (df["ask"] - df["bid"]) / df["mid"] <= max_spread)
+    step("two-sided quote", (sel["bid"] > 0) & (sel["ask"] > 0))
+    step(f"{t_min * 365:.0f} days ≤ T ≤ {t_max:g}y", sel["T"].between(t_min, t_max))
+    sel["k"] = np.log(sel["strike"] / sel["F"])
+    step("out of the money", np.where(sel["type"] == "put", sel["k"] < 0, sel["k"] >= 0))
+    step(f"spread ≤ {max_spread:.0%} of mid", (sel["ask"] - sel["bid"]) / sel["mid"] <= max_spread)
 
-    df["iv"] = pd.concat([pd.Series(bs.implied_vol(g["mid"], g["F"].iat[0], g["strike"], T, g["DF"].iat[0], kind),
-                                    index=g.index) for (T, kind), g in df.groupby(["T", "type"])])
-    step("implied vol exists", df["iv"].notna())
+    sel["iv"] = pd.concat([pd.Series(bs.implied_vol(g["mid"], g["F"].iat[0], g["strike"], T, g["DF"].iat[0], kind),
+                                    index=g.index) for (T, kind), g in sel.groupby(["T", "type"])])
+    step("implied vol exists", sel["iv"].notna())
 
-    df = df.sort_values(["T", "k"])
-    df["iv_atm"] = df["T"].map({T: np.interp(0.0, g["k"], g["iv"]) for T, g in df.groupby("T")})
-    df["std_moneyness"] = df["k"] / (df["iv_atm"] * np.sqrt(df["T"]))
-    step(f"|standardised moneyness| ≤ {max_std_moneyness:g}", df["std_moneyness"].abs() <= max_std_moneyness)
+    sel = sel.sort_values(["T", "k"])
+    sel["iv_atm"] = sel["T"].map({T: np.interp(0.0, g["k"], g["iv"]) for T, g in sel.groupby("T")})
+    sel["std_moneyness"] = sel["k"] / (sel["iv_atm"] * np.sqrt(sel["T"]))
+    step(f"|standardised moneyness| ≤ {max_std_moneyness:g}", sel["std_moneyness"].abs() <= max_std_moneyness)
 
-    df["vega"] = bs.vega(df["F"], df["strike"], df["T"], df["DF"], df["iv"])
-    atm_vega = bs.vega(df["F"], df["F"], df["T"], df["DF"], df["iv_atm"])
-    step(f"vega ≥ {min_vega_ratio:.0%} of ATM vega", df["vega"] >= min_vega_ratio * atm_vega)
-    step("no tradeable static arbitrage", df.index.isin(drop_tradeable(df).index))
+    sel["vega"] = bs.vega(sel["F"], sel["strike"], sel["T"], sel["DF"], sel["iv"])
+    atm_vega = bs.vega(sel["F"], sel["F"], sel["T"], sel["DF"], sel["iv_atm"])
+    step(f"vega ≥ {min_vega_ratio:.0%} of ATM vega", sel["vega"] >= min_vega_ratio * atm_vega)
+    step("no tradeable static arbitrage", sel.index.isin(drop_tradeable(sel).index))
 
-    return df.sort_values(["T", "strike"]).reset_index(drop=True), pd.Series(funnel, name="quotes").to_frame()
+    return sel.sort_values(["T", "strike"]).reset_index(drop=True), pd.Series(funnel, name="quotes").to_frame()

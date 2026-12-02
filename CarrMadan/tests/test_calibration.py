@@ -43,7 +43,7 @@ def test_vega_weighted_error_approximates_the_iv_error(heston_quotes):
     gaps = []
     for v0 in (0.034, 0.032):  # a model about 1, then 0.5 vol point off
         wrong = Heston(3.0, 0.05, 1.0, -0.7, v0)
-        exact = cal._iv_check(wrong, data)[1]["model_iv"] - data["iv"]
+        exact = cal.iv_check(wrong, data)[1]["model_iv"] - data["iv"]
         gaps.append(np.abs(cal.vol_errors(wrong, data) - exact).max() / np.abs(exact).max())
     assert gaps[0] < 0.1 and gaps[1] < 0.6 * gaps[0]
 

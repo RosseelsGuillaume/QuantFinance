@@ -24,7 +24,7 @@ def call_grid(model, T, alpha=1.5, N=4096, eta=0.25, simpson=False):
     b = N * lam / 2
     v = eta * np.arange(N)
     k = -b + lam * np.arange(N)
-    psi = model.cf(v - (alpha + 1) * 1j, T) / (alpha**2 + alpha - v**2 + 1j * (2 * alpha + 1) * v)
+    psi = _damped_transform(model, T, v, alpha)
     if simpson:
         weights = eta / 3 * (3 + (-1.0) ** (np.arange(N) + 1))
         weights[0] = eta / 3
@@ -38,10 +38,14 @@ def call_grid(model, T, alpha=1.5, N=4096, eta=0.25, simpson=False):
 def call_direct(model, T, k, alpha=1.5):
     """The same integral by adaptive quadrature at a single k: slow, but free of grid effects."""
     def integrand(v):
-        psi = model.cf(v - (alpha + 1) * 1j, T) / (alpha**2 + alpha - v**2 + 1j * (2 * alpha + 1) * v)
-        return (np.exp(-1j * v * k) * psi).real
+        return (np.exp(-1j * v * k) * _damped_transform(model, T, v, alpha)).real
     value, _ = quad(integrand, 0, np.inf, limit=500, epsabs=1e-13, epsrel=1e-10)
     return np.exp(-alpha * k) / np.pi * value
+
+
+def _damped_transform(model, T, v, alpha):
+    """ψ(v), the Fourier transform of the damped call e^{αk} c(k)."""
+    return model.cf(v - (alpha + 1) * 1j, T) / (alpha**2 + alpha - v**2 + 1j * (2 * alpha + 1) * v)
 
 
 def prices(model, T, F, DF, K, kind="otm", width=2.0, **grid):

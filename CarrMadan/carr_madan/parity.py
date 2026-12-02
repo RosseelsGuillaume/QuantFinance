@@ -33,8 +33,8 @@ def implied_forwards(quotes: pd.DataFrame, spot: float, min_pairs: int = 5, max_
     takes its DF from the zero rate interpolated (linearly in T, flat outside) between the expiries that
     passed. `status` says which: 'parity' or 'DF interpolated'.
     """
-    rows = []
-    for (expiry, T), grp in pairs(quotes, spot, band).groupby(["expiry", "T"]):
+    rows, liquid = [], pairs(quotes, spot, band)
+    for (expiry, T), grp in liquid.groupby(["expiry", "T"]):
         n = len(grp)
         row = {"expiry": expiry, "T": T, "pairs": n, "DF": np.nan, "F": np.nan, "r2": np.nan, "r_se": np.inf}
         if n > 2:
@@ -47,12 +47,14 @@ def implied_forwards(quotes: pd.DataFrame, spot: float, min_pairs: int = 5, max_
         rows.append(row)
     table = pd.DataFrame(rows)
     ok = (table["pairs"] >= min_pairs) & (table["r_se"] <= max_r_se)
+    if not ok.any():
+        raise ValueError("no expiry has a reliable parity regression to interpolate the discount factor from")
     table["status"] = np.where(ok, "parity", "DF interpolated")
     zero = -np.log(table.loc[ok, "DF"]) / table.loc[ok, "T"]
     table["r"] = np.where(ok, -np.log(table["DF"]) / table["T"], np.interp(table["T"], table.loc[ok, "T"], zero))
     table["DF"] = np.exp(-table["r"] * table["T"])
     # with DF fixed, each pair gives F = K + (C − P)/DF; the median is robust to a stale quote
-    pr = pairs(quotes, spot, band).merge(table[["expiry", "DF"]], on="expiry")
+    pr = liquid.merge(table[["expiry", "DF"]], on="expiry")
     table["F"] = np.where(ok, table["F"], table["expiry"].map(
         (pr["strike"] + (pr["call"] - pr["put"]) / pr["DF"]).groupby(pr["expiry"]).median()))
     table["q"] = table["r"] - np.log(table["F"] / spot) / table["T"]

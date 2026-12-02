@@ -13,7 +13,7 @@ PSI_SWITCH = 1.5  # Andersen's threshold between the quadratic and the exponenti
 def heston_qe(kappa, theta, xi, rho, v0, T, n_steps, n_paths, rng, antithetic=False,
               lam=0.0, mu_j=0.0, sigma_j=0.0):
     """Terminal X_T on n_paths paths. With antithetic=True the second half mirrors the first half's draws."""
-    half = n_paths // 2 if antithetic else n_paths
+    half = _half(n_paths, antithetic)
     dt = T / n_steps
     decay = np.exp(-kappa * dt)
     # log-price step of Andersen (central discretisation, γ1 = γ2 = 1/2) driven by the variance at both ends
@@ -58,7 +58,7 @@ def heston_qe(kappa, theta, xi, rho, v0, T, n_steps, n_paths, rng, antithetic=Fa
 
 def black_scholes(sigma, T, n_paths, rng, antithetic=False):
     """Exact terminal X_T = −σ²T/2 + σ√T Z."""
-    half = n_paths // 2 if antithetic else n_paths
+    half = _half(n_paths, antithetic)
     z = rng.standard_normal(half)
     z = np.concatenate([z, -z]) if antithetic else z
     return -0.5 * sigma**2 * T + sigma * np.sqrt(T) * z
@@ -72,3 +72,9 @@ def estimate(payoffs, antithetic=False):
         payoffs = (payoffs[:half] + payoffs[half:2 * half]) / 2
     return payoffs.mean(), payoffs.std(ddof=1) / np.sqrt(len(payoffs))
 
+
+
+def _half(n_paths, antithetic):
+    if antithetic and n_paths % 2:
+        raise ValueError("antithetic variates need an even number of paths")
+    return n_paths // 2 if antithetic else n_paths

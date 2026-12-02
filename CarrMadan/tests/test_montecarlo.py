@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from carr_madan import fft
 from common import montecarlo as mc
@@ -41,6 +42,11 @@ def test_antithetic_pairs_reduce_the_standard_error_of_the_atm_call(heston):
     plain = mc_otm(mc.heston_qe(**vars(heston), T=1.0, n_steps=50, n_paths=N_PATHS, rng=np.random.default_rng(4)), False)
     anti = mc_otm(mc.heston_qe(**vars(heston), T=1.0, n_steps=50, n_paths=N_PATHS, rng=np.random.default_rng(4), antithetic=True), True)
     assert anti[1, 1] < plain[1, 1]
+
+
+def test_antithetic_draws_need_an_even_number_of_paths(heston):
+    with pytest.raises(ValueError):
+        mc.heston_qe(**vars(heston), T=1.0, n_steps=10, n_paths=1001, rng=np.random.default_rng(5), antithetic=True)
 
 
 def test_antithetic_standard_error_is_computed_on_pairs():

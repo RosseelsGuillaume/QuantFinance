@@ -5,7 +5,7 @@ through F and DF, which come from put-call parity. Every model must satisfy E[e^
 martingale), which the tests check.
 """
 
-from dataclasses import astuple, dataclass, fields
+from dataclasses import dataclass
 
 import numpy as np
 
@@ -63,10 +63,3 @@ class Bates(Heston):
         compensator = np.exp(self.mu_j + 0.5 * self.sigma_j**2) - 1  # keeps E[e^X] = 1
         return super().cf(u, T) * np.exp(self.lam * T * (jump_cf - 1 - 1j * u * compensator))
 
-
-def names(model_type) -> list[str]:
-    return [f.name for f in fields(model_type)]
-
-
-def to_array(model) -> np.ndarray:
-    return np.array(astuple(model))

@@ -8,17 +8,6 @@ from plotly.subplots import make_subplots
 from common.plotting import AXIS, BLUE, INK, MUTED, ORANGE, SEQUENTIAL, SERIES
 
 
-def lines(table: pd.DataFrame, x_title: str, y_title: str, log_x=False, log_y=False, markers=True) -> go.Figure:
-    """One line per column of `table` against its index."""
-    fig = go.Figure()
-    for color, name in zip(SERIES, table.columns):
-        fig.add_scatter(x=table.index, y=table[name], name=str(name), line_color=color,
-                        mode="lines+markers" if markers else "lines")
-    fig.update_xaxes(title_text=x_title, type="log" if log_x else None)
-    fig.update_yaxes(title_text=y_title, type="log" if log_y else None)
-    return fig
-
-
 def smiles(quotes: pd.DataFrame, expiries, models: dict[str, pd.DataFrame] | None = None, cols=3) -> go.Figure:
     """Market implied vols (dots) per expiry, and model smiles (lines, columns expiry, k, iv) if given."""
     rows = -(-len(expiries) // cols)
