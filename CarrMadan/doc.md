@@ -114,17 +114,75 @@ measure, where `S_T/F` is a martingale: `E[e^X] = 1`. Rates and dividends then e
 
 $$C(K) = DF \cdot E[(S_T - K)^+] = DF \cdot F \cdot c(k), \qquad c(k) = E[(e^X - e^k)^+]$$
 
-### Put-call parity
+### Put-call parity: discount factor, forward and dividend yield
 
-`C − P = DF·(S_T − K)` in expectation, so `C(K) − P(K) = DF·(F − K)` for every strike. Across strikes this is a line
-with slope `−DF` and intercept `DF·F`. The regression is run on strikes with both a call and a put quote within
-±10 %·√T of spot (the liquid pairs). Then `r = −ln(DF)/T` and `q = r − ln(F/S)/T`.
+**Why it holds.** A long call and a short put with the same strike and expiry pay `(S_T − K)⁺ − (K − S_T)⁺ = S_T − K`
+in every scenario: together they are a forward contract struck at K. The forward price F is, by definition, the
+delivery price that makes a forward worth zero, so the contract struck at K is worth `DF·(F − K)`, and for European
+options
 
-The standard error of the slope `s_DF` gives that of the rate, `s_r = s_DF/(DF·T)`: at one week a slope known to
-1e-4 leaves the rate uncertain by 0.5 %. An expiry is accepted with at least 5 pairs and `s_r ≤ 25 bp`; otherwise
-its zero rate is interpolated linearly in T between accepted expiries (flat outside) and its forward is the median
-of `K + (C − P)/DF` over its pairs. For American options (single stocks) parity is only a pair of inequalities and
-this step is approximate.
+$$C(K) - P(K) = DF\cdot F - DF\cdot K$$
+
+without any model. Across the strikes of one expiry, `C − P` is a straight line in K with slope `−DF` and intercept
+`DF·F`. Both are read from the market, without a rate curve or a dividend forecast. Then `r = −ln(DF)/T` and, from
+`F = S·e^{(r−q)T}`, `q = r − ln(F/S)/T`.
+
+**Which quotes** (`parity.main_root`, `parity.pairs`).
+
+1. *One option class per expiry.* Yahoo lists the monthly SPX options (settled on the opening print) and the SPXW
+   weeklies (settled on the close) under the same ticker. On a date where both expire, they settle on different
+   prices and have different forwards, so they must not share a regression. Each expiry keeps the class with the
+   most two-sided quotes: 19,803 of the 21,158 quotes of the snapshot.
+2. *Liquid pairs.* Strikes where both the call and the put have a mid (bid > 0 and ask > 0) and
+   `|ln(K/S)| ≤ 0.1·√max(T, 1/12)`. Near the money both legs trade with tight spreads; far from it one leg is deep in
+   the money, wide and often stale. The band grows like the √T width of the distribution, and the one-month floor
+   keeps ±2.9 % around the spot at the shortest expiries. The median expiry has 53 pairs.
+
+**The regression.** Ordinary least squares per expiry, with `x_i = K_i`, `y_i = C_i − P_i` (mids) and residuals `e_i`:
+
+$$\hat b = \frac{\sum_i (x_i - \bar x)(y_i - \bar y)}{\sum_i (x_i - \bar x)^2}, \qquad \hat a = \bar y - \hat b\,\bar x,
+\qquad DF = -\hat b, \qquad F = -\hat a / \hat b$$
+
+$$s_b = \sqrt{\frac{\sum_i e_i^2 / (n - 2)}{\sum_i (x_i - \bar x)^2}}, \qquad s_r = \frac{s_b}{DF \cdot T}$$
+
+The last formula is the delta method on `r = −ln(DF)/T`, whose derivative in DF is `−1/(DF·T)`.
+
+**Why the standard error of r, not the R².** The R² is above 0.9999 on almost every expiry, including the 9 December
+2026 one (one week) whose rate is only known to ±4.7 %. C − P moves by thousands of points across the strikes, so
+the line is obvious; what matters is whether its slope is precise enough to give a rate. An error on the slope is
+divided by T on the rate: the same slope precision of 1e-4 is 0.5 % on the rate at one week and 1 bp at one year.
+An expiry is therefore accepted with **at least 5 pairs and `s_r ≤ 25 bp`**. The R² is still reported: a low value
+(0.95 on 30 June 2027) points to inconsistent quotes, not to an imprecise rate.
+
+**Expiries that fail.** Their zero rate is interpolated linearly in T between the accepted expiries and held flat
+outside them (every expiry before 29 January 2027 takes that expiry's 5.13 %), and `DF = e^{−rT}`. Their forward is
+still their own: with DF fixed, each pair gives `F_i = K_i + (C_i − P_i)/DF`, and the median over the pairs ignores
+a stale quote. This split is deliberate. An error δ on `C − P` is an error δ/DF on F, whatever the maturity, so the
+forward is identified at every expiry; the rate is not.
+
+On the snapshot, beyond 7 days: 19 of 46 expiries are accepted. 27 have an interpolated DF:
+
+* 22 expiries below two months, with `s_r` between 0.5 % and 5.2 % (one has a single pair);
+* 5 February 2027, with only 4 pairs;
+* 4 quarterly expiries (31 March, 30 June and 30 September 2027, 16 June 2028), whose pairs are not on a line
+  (R² 0.95 to 0.996, `s_r` 1 % to 3.3 %). The same expiries carry most of the arbitrages left after cleaning (see
+  [Static arbitrage](#static-arbitrage)).
+
+The notebook's provenance table gives, per expiry, `pairs`, `r2`, `r_se`, `status` ('parity' or 'DF interpolated'),
+`DF`, `F`, `r` and `q`.
+
+**What the numbers mean, and their limits.**
+
+* r is the financing rate implied by box spreads (a long and a short forward at two strikes, a risk-free payoff of
+  `K₂ − K₁`). It is the rate at which these options are priced, not a government or swap curve.
+* q is the implied carry: dividends plus any borrow or financing cost that makes the forward differ from the spot
+  carried at r. It need not equal the dividend yield.
+* r and q are separated only by the spot, `q = r − ln(F/S)/T`. F and DF come from the options, but S is the last
+  index print, which is not synchronous with the option mids. A relative error δ on the spot is δ/T on q: 1 bp of
+  spot (0.74 point) is 0.5 % of q at one week. This is why q is 1.1 %–2.7 % below two months and about 1 % beyond.
+  The pricing uses only F and DF, never q or S, so the calibration is unaffected.
+* Parity is exact only for European options. For American options (single stocks, `LIVE_TICKER`) it is a pair of
+  inequalities, and this step is an approximation.
 
 ### Characteristic functions
 
@@ -203,33 +261,142 @@ differ by 0.01 vol point; the test suite checks that the gap is second order. Op
 
 ### Calibration set
 
-| Filter | Why |
-|---|---|
-| expiry has a forward | parity needs call/put pairs near the money |
-| bid > 0 and ask > 0 | a mid needs two sides |
-| 7 days ≤ T ≤ 2 years | very short expiries carry intraday effects; long ones are thin |
-| OTM only (puts below F, calls above) | the liquid side; ITM quotes add nothing parity does not already give |
-| spread ≤ 25 % of mid | the mid is meaningful |
-| \|ln(K/F)\|/(σ_ATM√T) ≤ 2 | moneyness in standard deviations: a K/F band would keep far wings at one week and cut useful strikes at two years |
-| vega ≥ 5 % of ATM vega | redundant after the previous filter (φ(2)/φ(0) = 13.5 %), kept for other underlyings |
-| no tradeable static arbitrage | bad quotes (see below) |
+`filters.calibration_set` applies the filters below in this order. Each count is what is left after that filter
+and all the previous ones, on the snapshot. The share removed by a filter therefore depends on its position in the
+list.
+
+| # | Filter | Rule | Quotes left | Why |
+|---|---|---|---|---|
+| 0 | listed | main option class per expiry | 19,803 | see [Put-call parity](#put-call-parity-discount-factor-forward-and-dividend-yield) |
+| 1 | expiry has a forward | the expiry is in the parity table | 17,248 | every later step needs F and DF. The notebook runs parity beyond 7 days, so this step mostly removes the expiries of the coming week |
+| 2 | two-sided quote | bid > 0 and ask > 0 | 16,672 | a mid needs both sides; a zero bid means "no buyer", not a price |
+| 3 | maturity window | 7 days ≤ T ≤ 2 years | 16,085 | under a week the smile is driven by events and intraday effects that a diffusion with jumps does not model; beyond two years quotes are few and thin (the expiries from December 2028 on go here) |
+| 4 | out of the money | puts with k < 0, calls with k ≥ 0, where k = ln(K/F) uses the parity forward | 9,386 | by parity an ITM option is the OTM option plus a forward, so it adds no information, only a wider spread and the forward's error. At the money (k = 0) the call is kept |
+| 5 | spread | (ask − bid)/mid ≤ 25 % | 8,710 | the mid is the price we fit, and its uncertainty is half the spread. Beyond 25 % the mid says little |
+| 6 | implied vol exists | intrinsic < mid < upper bound (DF·F for a call, DF·K for a put); Black inverted by Brent's method on [1e-6, 10] | 8,710 | a price outside these bounds is an arbitrage against the forward or the bond and has no implied vol. None on the snapshot |
+| 7 | standardised moneyness | \|k\| / (σ_ATM √T) ≤ 2 | 5,851 | see below |
+| 8 | vega | vega ≥ 5 % of ATM vega | 5,849 | see below |
+| 9 | static arbitrage | `arbitrage.drop_tradeable` | 5,779 | bad quotes, see [Static arbitrage](#static-arbitrage) |
+
+**Standardised moneyness.** σ_ATM is the expiry's implied vol at k = 0, interpolated linearly in k between the last
+OTM put and the first OTM call, so the filter comes after the OTM filter. With σ_ATM = 15 %, two standard deviations
+are ±4 % of the forward at one week and ±42 % at two years. A fixed band in K/F would keep illiquid far wings at one
+week and cut useful strikes at two years. The band of 2 keeps the liquid part of the smile, where Yahoo's quotes are
+reliable. The notebook shows that the Bates jumps are still not identified with a band of 3.5.
+
+**Vega.** The vega of each quote is computed at its own implied vol; the ATM vega is the Black vega at K = F and
+σ_ATM. A quote with almost no vega carries no information about the vol: a one-cent error moves its implied vol by
+several points. After the moneyness filter this step is almost redundant (at two deviations `φ(2)/φ(0) = 13.5 %`
+of the ATM vega) and removes 2 quotes. It is kept because it bites on underlyings with steeper smiles or with a
+wider moneyness band.
+
+**Why this order.** The implied vol needs F and DF (step 1) and is computed only on the quotes that survive steps
+2–5, which saves Brent inversions. σ_ATM needs the OTM slice (step 4). The arbitrage cleaning comes last for two
+reasons: it uses implied vols to find the outlier, and it should only judge quotes that would enter the calibration.
+
+The calibration also uses the outputs of this step: the market vegas are the weights of the objective, and the
+implied vols are the reference for the IV RMSE.
 
 ### Static arbitrage
 
-For one expiry, with consecutive strikes `K₁ < K₂ < K₃` and call prices (puts converted by parity):
+An arbitrage is *static* if a fixed portfolio of the quoted options, the zero-coupon bond and the forward, bought
+today and held to expiry, makes money with no risk. The checks are in `arbitrage.py`.
 
-* vertical spread: `0 ≤ C(K₁) − C(K₂) ≤ DF·(K₂ − K₁)`;
-* butterfly: `w₁C(K₁) + w₃C(K₃) − C(K₂) ≥ 0`, `w₁ = (K₃ − K₂)/(K₃ − K₁)`, `w₃ = 1 − w₁`, i.e. C is convex in K and
-  the density `q(K) = ∂²C/∂K² / DF` (Breeden-Litzenberger) is non-negative.
+**From quotes to calls.** Every check uses call prices. OTM puts are converted by parity, `C = P + DF·(F − K)`, with
+DF and F from the parity table. The shift is the same for the bid, the ask and the mid, so the spreads do not change.
+An error δF on the forward adds the same constant `DF·δF` to every converted put. It cancels in butterflies (the
+weights sum to one) and in vertical spreads between two puts, and it shows only between the last put and the
+first call, at k = 0.
 
-Across expiries, at fixed k, the total variance `w(k, T) = σ²(k, T)·T` must not decrease. With deterministic rates
-and a proportional dividend yield, `S_T/F_T` is a martingale in T, so `c(k, T) = E[(S_T/F_T − e^k)⁺]` increases with
-T (Jensen's inequality), and so does the total variance that reproduces it.
+**Strike checks**, between consecutive quoted strikes `K₁ < K₂ < K₃` of one expiry, with
+`w₁ = (K₃ − K₂)/(K₃ − K₁)` and `w₃ = 1 − w₁`, so that `K₂ = w₁K₁ + w₃K₃`:
 
-A violation on mids is *tradeable* if it survives buying at the ask and selling at the bid. The cleaning step takes
-tradeable violations from the largest, and among the three strikes involved drops the quote furthest from the
-median implied vol of its five neighbours, if that gap exceeds half a vol point. Smaller zigzags come from quotes
-updated at different times and are left in place.
+| Check | Portfolio | Payoff at T | Condition on mids | Tradeable if |
+|---|---|---|---|---|
+| vertical: C decreases | long C(K₁), short C(K₂) | between 0 and K₂ − K₁ | `C(K₁) ≥ C(K₂)` | `ask₁ < bid₂`: you are paid to enter a payoff that is never negative |
+| vertical: slope ≥ −DF | short C(K₁), long C(K₂) | between −(K₂ − K₁) and 0 | `C(K₁) − C(K₂) ≤ DF·(K₂ − K₁)` | `bid₁ − ask₂ > DF·(K₂ − K₁)`: the premium received, invested in the bond, covers the worst loss |
+| butterfly | long w₁C(K₁) + w₃C(K₃), short C(K₂) | ≥ 0, because (S − K)⁺ is convex in K | `w₁C(K₁) + w₃C(K₃) ≥ C(K₂)` | `w₁ask₁ + w₃ask₃ < bid₂` |
+
+The size of a violation is in index points: the money made per unit of the portfolio. On mids the tolerance is
+1e-10. The butterfly is a finite-difference second derivative in K. Its continuous version is the
+Breeden-Litzenberger density `q(K) = ∂²C/∂K² / DF ≥ 0`.
+
+**Why consecutive strikes are enough.** Suppose the consecutive slopes `(C(K₂) − C(K₁))/(K₂ − K₁)` all lie in
+[−DF, 0] and do not decrease. Then the piecewise-linear interpolation of the quotes is decreasing, convex and has
+slope ≥ −DF, and the three inequalities hold for any pair or triple of quoted strikes. Add the absolute bounds
+`DF·(F − K)⁺ < C < DF·F`, which filter 6 enforces. With them, these are the discrete conditions for the quotes of
+one expiry to be consistent with a risk-neutral distribution. Davis & Hobson (2007) give the exact statement,
+including the conditions at the extreme strikes.
+
+**Calendar check.** Assume deterministic rates and a dividend yield proportional to the spot. Then `M_T = S_T/F_T`
+is a martingale in T. For T₁ < T₂ and a fixed k, conditional Jensen applied to the convex payoff `(M − e^k)⁺` gives
+`E[(M_{T₂} − e^k)⁺] ≥ E[(M_{T₁} − e^k)⁺]`: the normalised call `c(k, T)` does not decrease with maturity.
+
+The Black normalised call
+`c = N(d₁) − e^k N(d₂)`, with `d₁,₂ = −k/√w ± √w/2`, depends on T only through the total variance `w = σ²T`, and
+increases with w. So, at fixed k, `w(k, T)` must not decrease in T.
+
+`calendar_violations` interpolates each expiry's implied vol linearly in k on 61 points of [−0.3, 0.3]. It keeps
+only the range both expiries quote, so nothing is extrapolated. It compares consecutive expiries and flags
+`w(k, T₁) − w(k, T₂) > tol`.
+
+Two caveats:
+* Calendar violations are not tested for tradeability. At fixed k the two options have different strikes
+  (`K = F·e^k` with different forwards), so the trade needs forward hedges as well as the two options.
+* SPX dividends are discrete. A proportional yield is a good approximation for an index, not for a single stock
+  close to an ex-dividend date.
+
+**Cleaning the market quotes** (`drop_tradeable`), expiry by expiry:
+
+1. List the tradeable violations, largest first.
+2. Take the largest. The suspects are the flagged strike and its two neighbours: a butterfly involves all three, a
+   vertical spread the flagged strike and the one below.
+3. Give each quote an outlier score: the absolute gap between its implied vol and the median implied vol of the five
+   strikes centred on it.
+4. If the suspect with the largest score is more than 0.5 vol point away, drop it and recompute the violations.
+   Otherwise move to the next violation.
+5. Stop when no tradeable violation has a suspect beyond 0.5 vol point.
+
+Why not drop every quote involved in a violation? One bad quote creates up to three butterfly violations (once as
+the body, once as each wing) and two vertical ones. Yahoo quotes are not synchronous, so small zigzags are
+everywhere, and dropping them cascades: a first version removed 17 % to 31 % of the set. Requiring an implied-vol
+outlier separates a wrong price, such as a put at 648 between neighbours at 446, from a quote that is merely
+stale.
+
+Result: 70 quotes dropped.
+
+About 165 tradeable violations remain. Divided by the quote's vega, each is under 0.45 vol point (median 0.13),
+and they are concentrated:
+
+* 139 of them are on expiries whose DF had to be interpolated.
+* All 11 remaining "C increases" violations are on the 30 June 2027, 30 September 2027 and 16 June 2028 quarterlies.
+  Those expiries also failed the parity regression, so their quotes are inconsistent with one another, not only
+  with the model.
+
+About 1,900 butterfly violations on the mids disappear within the bid-ask spread. There is no calendar violation on
+the market vols.
+
+**Model surfaces.** A model defined by a characteristic function is free of static arbitrage by construction, so
+any violation on a model surface is numerical: it tests the FFT, not the model.
+
+`model_slice` prices calls by FFT on 201 points of k ∈ [−0.5, 0.5], at each calibration expiry's F and DF. Two
+safeguards stop numerical noise from being reported as arbitrage:
+* violations below `1e-8·DF·F`, the FFT accuracy, are ignored;
+* implied vols are not computed where the time value is below that level, because inverting noise would create
+  false calendar violations in the wings.
+
+The density is the second finite difference of the calls divided by DF; the tests check that it is non-negative and
+integrates to 1 within 1 % on k ∈ [−1.5, 1].
+
+On the 42 calibration expiries of both models:
+
+| Fourier grid | Strike violations | Calendar violations |
+|---|---|---|
+| default | 0 | 0 |
+| coarse step (η = 2) | about 500 in total | |
+| short range (N = 512, η = 0.05) | over 3,000 | about 1,400 |
+
+The checks therefore also validate the choice of the Fourier grid.
 
 ### Monte Carlo: Andersen's QE scheme
 
